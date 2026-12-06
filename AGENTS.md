@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Booking times are shop-local wall-clock `timestamp without time zone` values in `SHOP_TIMEZONE` (`src/lib/shop.ts`); never convert them through `Date`/UTC. Why: keeps slots identical for every visitor's timezone.
+- Double-booking is enforced by the `bookings_no_overlap` exclusion constraint; the UI slot list (`src/lib/slots.ts`) is only a hint. Why: only the database is race-safe.
+- Visitors create bookings only through the `create_booking` database function and read taken times only through `get_busy_slots`; no anon policy on `bookings`. Why: customer contact details stay private and every rule is checked in one place.
+- Public server reads use `createPublicSupabase()` (`src/lib/supabase-public.server.ts`) inside `src/lib/*.functions.ts`. Why: the browser client must not run in server code.
+- Owner access is the `admin` role in `user_roles`, granted on account creation to emails in `admin_emails`. Why: roles never live in client code or profiles.
+- Opening hours come from the `opening_hours` table for both the site and booking validation. Why: one source of truth.

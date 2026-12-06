@@ -1,23 +1,272 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Clock, MapPin, Phone, Star } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
+import { RouteError, RouteNotFound } from "@/components/route-states";
+import { shopQueryOptions } from "@/lib/shop-queries";
+import { barberPhoto } from "@/lib/barber-photos";
+import { WEEKDAY_NAMES, formatDuration, formatPrice, formatTime } from "@/lib/shop";
+import heroImg from "@/assets/hero.jpg";
+import gallery1 from "@/assets/gallery-1.jpg";
+import gallery2 from "@/assets/gallery-2.jpg";
+import gallery3 from "@/assets/gallery-3.jpg";
+import gallery4 from "@/assets/gallery-4.jpg";
+import gallery5 from "@/assets/gallery-5.jpg";
+import gallery6 from "@/assets/gallery-6.jpg";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+const description =
+  "Classic cuts, fades and beard work at Sharp & Co. See services and prices, then book your chair online in a minute.";
+
 export const Route = createFileRoute("/")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(shopQueryOptions),
+  head: () => ({
+    meta: [
+      { title: "Sharp & Co. Barbershop — Book your cut online" },
+      { name: "description", content: description },
+      { property: "og:title", content: "Sharp & Co. Barbershop — Book your cut online" },
+      { property: "og:description", content: description },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
+  errorComponent: RouteError,
+  notFoundComponent: RouteNotFound,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+const gallery = [
+  { src: gallery1, alt: "Barber finishing a skin fade with clippers" },
+  { src: gallery2, alt: "Straight razor, shaving brush and towel on the counter" },
+  { src: gallery3, alt: "Client with a fresh side part and trimmed beard" },
+  { src: gallery4, alt: "Barber trimming a beard with scissors and comb" },
+  { src: gallery5, alt: "Pomades and beard oils on a wooden shelf" },
+  { src: gallery6, alt: "Vintage barber chair in front of a mirror" },
+];
+
+const reviews = [
+  {
+    name: "Daniel R.",
+    text: "Best fade I've had in years. Elias took his time and it still looked sharp three weeks later.",
+  },
+  {
+    name: "Tom W.",
+    text: "Booked online in under a minute, was in the chair on time, and walked out looking ten years younger.",
+  },
+  {
+    name: "Amir H.",
+    text: "Jonas is an artist with a razor. The hot towel finish alone is worth the visit.",
+  },
+];
+
+// Monday first, Sunday last.
+const weekOrder = [1, 2, 3, 4, 5, 6, 0];
+
+function SectionHeading({ eyebrow, title, text }: { eyebrow: string; title: string; text?: string }) {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="mx-auto max-w-2xl text-center">
+      <p className="eyebrow">{eyebrow}</p>
+      <h2 className="mt-3 text-3xl sm:text-4xl">{title}</h2>
+      {text ? <p className="mt-4 text-muted-foreground">{text}</p> : null}
+    </div>
+  );
+}
+
+function Index() {
+  const { data: shop } = useSuspenseQuery(shopQueryOptions);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <SiteHeader />
+      <main>
+        {/* Hero */}
+        <section className="relative isolate overflow-hidden">
+          <img
+            src={heroImg}
+            alt=""
+            fetchPriority="high"
+            width={1792}
+            height={1008}
+            className="absolute inset-0 -z-20 size-full object-cover"
+          />
+          <div className="absolute inset-0 -z-10 bg-linear-to-r from-background via-background/85 to-background/30" />
+          <div className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-linear-to-t from-background to-transparent" />
+          <div className="mx-auto max-w-6xl px-4 py-24 sm:px-6 sm:py-32 lg:py-44">
+            <p className="eyebrow">Barbershop · Est. 2012</p>
+            <h1 className="mt-5 max-w-2xl text-5xl leading-[1.05] font-black sm:text-6xl lg:text-7xl">
+              Sharp cuts. <span className="text-primary">Clean lines.</span> No shortcuts.
+            </h1>
+            <p className="mt-6 max-w-xl text-lg text-muted-foreground">
+              Classic barbering with a steady hand. Pick your barber, pick your time, and take a
+              seat — we'll handle the rest.
+            </p>
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Button asChild size="lg" className="h-12 px-8 text-base font-semibold shadow-gold">
+                <Link to="/book">Book now</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="h-12 px-8 text-base">
+                <Link to="/" hash="services">
+                  View services
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        {/* Services */}
+        <section id="services" className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+          <SectionHeading
+            eyebrow="Services"
+            title="Simple menu. Serious craft."
+            text="Every service includes a consultation and a clean finish."
+          />
+          <div className="mt-12 grid gap-5 md:grid-cols-3">
+            {shop.services.map((service) => (
+              <article
+                key={service.id}
+                className="flex flex-col rounded-lg border border-border bg-card p-7 transition-colors hover:border-primary/60"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <h3 className="text-2xl">{service.name}</h3>
+                  <p className="font-display text-3xl font-extrabold text-primary">
+                    {formatPrice(service.price_cents)}
+                  </p>
+                </div>
+                <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Clock className="size-4" aria-hidden="true" />
+                  {formatDuration(service.duration_minutes)}
+                </p>
+                <p className="mt-4 flex-1 text-muted-foreground">{service.description}</p>
+                <Button asChild variant="outline" className="mt-6 w-full">
+                  <Link to="/book" search={{ service: service.slug }}>
+                    Book {service.name}
+                  </Link>
+                </Button>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* Barbers */}
+        <section id="barbers" className="border-y border-border/60 bg-card/40">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+            <SectionHeading eyebrow="The team" title="Meet your barbers" />
+            <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {shop.barbers.map((barber) => (
+                <article key={barber.id} className="overflow-hidden rounded-lg border border-border bg-card">
+                  <img
+                    src={barberPhoto(barber.slug)}
+                    alt={`Portrait of ${barber.name}`}
+                    loading="lazy"
+                    width={800}
+                    height={1000}
+                    className="aspect-[4/5] w-full object-cover"
+                  />
+                  <div className="p-6">
+                    <h3 className="text-xl">{barber.name}</h3>
+                    <p className="mt-1 text-sm font-semibold text-primary">{barber.title}</p>
+                    <p className="mt-3 text-sm text-muted-foreground">{barber.bio}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Gallery */}
+        <section id="gallery" className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+          <SectionHeading eyebrow="Gallery" title="Inside the shop" />
+          <div className="mt-12 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
+            {gallery.map((image) => (
+              <img
+                key={image.src}
+                src={image.src}
+                alt={image.alt}
+                loading="lazy"
+                width={900}
+                height={900}
+                className="aspect-square w-full rounded-lg object-cover"
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* Reviews */}
+        <section id="reviews" className="border-y border-border/60 bg-card/40">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+            <SectionHeading eyebrow="Reviews" title="Word from the chair" />
+            <div className="mt-12 grid gap-5 md:grid-cols-3">
+              {reviews.map((review) => (
+                <figure key={review.name} className="rounded-lg border border-border bg-card p-7">
+                  <div className="flex gap-1 text-primary" role="img" aria-label="5 out of 5 stars">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <Star key={i} className="size-4 fill-current" aria-hidden="true" />
+                    ))}
+                  </div>
+                  <blockquote className="mt-4 font-display text-lg leading-relaxed">
+                    “{review.text}”
+                  </blockquote>
+                  <figcaption className="mt-5 text-sm font-semibold text-muted-foreground">
+                    {review.name}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Hours and map */}
+        <section id="visit" className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+          <SectionHeading eyebrow="Visit" title="Opening hours & location" />
+          <div className="mt-12 grid gap-6 lg:grid-cols-2">
+            <div className="rounded-lg border border-border bg-card p-7">
+              <h3 className="text-2xl">Opening hours</h3>
+              <dl className="mt-5 divide-y divide-border">
+                {weekOrder.map((weekday) => {
+                  const day = shop.hours.find((h) => h.weekday === weekday);
+                  const open = day?.opens && day.closes;
+                  return (
+                    <div key={weekday} className="flex items-center justify-between py-3 text-sm">
+                      <dt className="font-medium">{WEEKDAY_NAMES[weekday]}</dt>
+                      <dd className={open ? "text-foreground" : "text-muted-foreground"}>
+                        {day?.opens && day.closes
+                          ? `${formatTime(day.opens)} – ${formatTime(day.closes)}`
+                          : "Closed"}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              <div className="mt-6 space-y-2 text-sm text-muted-foreground">
+                <p className="flex items-center gap-2">
+                  <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  123 Example Street, Your City
+                </p>
+                <p className="flex items-center gap-2">
+                  <Phone className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  (000) 000-0000
+                </p>
+              </div>
+              <Button asChild className="mt-7 w-full font-semibold sm:w-auto">
+                <Link to="/book">Book now</Link>
+              </Button>
+            </div>
+            <div
+              className="map-grid relative flex min-h-80 items-center justify-center overflow-hidden rounded-lg border border-border"
+              role="img"
+              aria-label="Map placeholder"
+            >
+              <div className="rounded-lg border border-border bg-background/90 px-6 py-5 text-center">
+                <MapPin className="mx-auto size-8 text-primary" aria-hidden="true" />
+                <p className="mt-2 font-display text-lg font-bold">Sharp &amp; Co.</p>
+                <p className="text-sm text-muted-foreground">Map placeholder</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
     </div>
   );
 }
