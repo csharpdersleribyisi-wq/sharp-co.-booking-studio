@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeSlots } from "@/lib/slots";
+import { computeAnyBarberSlots, computeSlots } from "@/lib/slots";
 
 const base = {
   date: "2026-12-08",
@@ -43,5 +43,33 @@ describe("computeSlots", () => {
     expect(slots["09:30"]).toBe(false);
     expect(slots["10:00"]).toBe(false);
     expect(slots["10:30"]).toBe(true);
+  });
+});
+
+describe("computeAnyBarberSlots", () => {
+  it("keeps a slot open if at least one barber is free", () => {
+    const slots = availability(
+      computeAnyBarberSlots({
+        ...base,
+        durationMinutes: 30,
+        busyByBarber: [taken, []],
+      }),
+    );
+    expect(slots["10:00"]).toBe(true);
+  });
+
+  it("blocks a long service when no single barber has a continuous gap", () => {
+    const barberA = [{ starts_at: "2026-12-08T10:00:00", ends_at: "2026-12-08T10:30:00" }];
+    const barberB = [{ starts_at: "2026-12-08T10:30:00", ends_at: "2026-12-08T11:00:00" }];
+    const slots = availability(
+      computeAnyBarberSlots({
+        ...base,
+        durationMinutes: 50,
+        busyByBarber: [barberA, barberB],
+      }),
+    );
+    // 10:00-10:50 hits barberA (10:00-10:30) and barberB (10:30-11:00).
+    expect(slots["10:00"]).toBe(false);
+    expect(slots["09:30"]).toBe(true);
   });
 });

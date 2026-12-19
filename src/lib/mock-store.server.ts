@@ -1,4 +1,11 @@
-import type { BookingInput, BookingResult } from "./booking-schema";
+import {
+  ANY_BARBER_ID,
+  type BookingInput,
+  type BookingResult,
+  type ManagedBooking,
+  type RescheduleInput,
+  type WalkInInput,
+} from "./booking-schema";
 import { MAX_DAYS_AHEAD, dateFromIso, minutesToTime, shopNow, timeToMinutes } from "./shop";
 
 type MockService = {
@@ -29,6 +36,7 @@ type MockOpeningHour = {
 
 type MockBooking = {
   id: string;
+  code: string;
   service_id: string;
   barber_id: string;
   starts_at: string;
@@ -55,6 +63,20 @@ function addMinutesToTimestamp(date: string, time: string, minutes: number): str
   const minsInDay = total % 1440;
   const endDate = extraDays > 0 ? addDaysIso(date, extraDays) : date;
   return `${endDate}T${minutesToTime(minsInDay)}:00`;
+}
+
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generateBookingCode(existingCodes: Set<string>): string {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    let suffix = "";
+    for (let i = 0; i < 4; i++) {
+      suffix += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+    }
+    const candidate = `SHARP-${suffix}`;
+    if (!existingCodes.has(candidate)) return candidate;
+  }
+  return `SHARP-${Date.now().toString(36).slice(-4).toUpperCase()}`;
 }
 
 // Seed data matching drizzle/migrations/0000_barbershop_booking_schema.sql
@@ -145,6 +167,7 @@ function createSeedBookings(): MockBooking[] {
     phone: string;
     email: string;
     id: string;
+    code: string;
   }> = [
     {
       dayIdx: 0,
@@ -155,6 +178,7 @@ function createSeedBookings(): MockBooking[] {
       phone: "555-0101",
       email: "daniel.reyes@example.com",
       id: "33333333-3333-4333-8333-333333333301",
+      code: "SHARP-1001",
     },
     {
       dayIdx: 0,
@@ -165,6 +189,7 @@ function createSeedBookings(): MockBooking[] {
       phone: "555-0102",
       email: "tom.whitaker@example.com",
       id: "33333333-3333-4333-8333-333333333302",
+      code: "SHARP-1002",
     },
     {
       dayIdx: 0,
@@ -175,6 +200,7 @@ function createSeedBookings(): MockBooking[] {
       phone: "555-0103",
       email: "amir.haddad@example.com",
       id: "33333333-3333-4333-8333-333333333303",
+      code: "SHARP-1003",
     },
     {
       dayIdx: 1,
@@ -185,6 +211,7 @@ function createSeedBookings(): MockBooking[] {
       phone: "555-0104",
       email: "lukas.brandt@example.com",
       id: "33333333-3333-4333-8333-333333333304",
+      code: "SHARP-1004",
     },
     {
       dayIdx: 1,
@@ -195,6 +222,7 @@ function createSeedBookings(): MockBooking[] {
       phone: "555-0105",
       email: "sam.okoye@example.com",
       id: "33333333-3333-4333-8333-333333333305",
+      code: "SHARP-1005",
     },
     {
       dayIdx: 2,
@@ -205,6 +233,7 @@ function createSeedBookings(): MockBooking[] {
       phone: "555-0106",
       email: "peter.lindqvist@example.com",
       id: "33333333-3333-4333-8333-333333333306",
+      code: "SHARP-1006",
     },
   ];
 
@@ -217,6 +246,7 @@ function createSeedBookings(): MockBooking[] {
     if (!day || !service || !barber) continue;
     rows.push({
       id: seed.id,
+      code: seed.code,
       service_id: service.id,
       barber_id: barber.id,
       starts_at: `${day}T${seed.time}:00`,
@@ -253,13 +283,121 @@ export function markSupabaseUnavailable(reason?: unknown) {
     backendUnavailable = true;
     console.warn(
       "[AI Studio] Supabase backend unreachable — falling back to in-memory mock store.",
-      reason instanceof Error ? reason.message : reason ?? "",
+      reason instanceof Error ? reason.message : (reason ?? ""),
     );
   }
 }
 
 export function isSupabaseConfiguredServer(): boolean {
   return Boolean(process.env["SUPABASE_URL"] && process.env["SUPABASE_PUBLISHABLE_KEY"]);
+}
+
+function hasOverlap(
+  barberId: string,
+  startsAt: string,
+  endsAt: string,
+  excludeBookingId?: string,
+): boolean {
+  return mockBookings.some(
+    (b) =>
+      b.id !== excludeBookingId &&
+      b.barber_id === barberId &&
+      b.status === "confirmed" &&
+      startsAt < b.ends_at &&
+      endsAt > b.starts_at,
+  );
+}
+
+function resolveBarber(
+  requestedBarberId: string,
+  date: string,
+  startsAt: string,
+  endsAt: string,
+  excludeBookingId?: string,
+): MockBarber | null | "SLOT_TAKEN" {
+  const activeBarbers = BARBERS.filter((b) => b.active).sort((a, b) => a.sort_order - b.sort_order);
+
+  if (requestedBarberId !== ANY_BARBER_ID) {
+    const barber = activeBarbers.find((b) => b.id === requestedBarberId);
+    if (!barber) return null;
+    if (hasOverlap(barber.id, startsAt, endsAt, excludeBookingId)) return "SLOT_TAKEN";
+    return barber;
+  }
+
+  const freeBarbers = activeBarbers.filter(
+    (b) => !hasOverlap(b.id, startsAt, endsAt, excludeBookingId),
+  );
+  if (freeBarbers.length === 0) return "SLOT_TAKEN";
+
+  // Balance load across barbers on the chosen day, breaking ties by sort_order.
+  const ranked = freeBarbers
+    .map((b) => ({
+      barber: b,
+      count: mockBookings.filter(
+        (bk) =>
+          bk.id !== excludeBookingId &&
+          bk.barber_id === b.id &&
+          bk.status === "confirmed" &&
+          bk.starts_at.slice(0, 10) === date,
+      ).length,
+    }))
+    .sort((a, b) => a.count - b.count || a.barber.sort_order - b.barber.sort_order);
+
+  return ranked[0]?.barber ?? null;
+}
+
+function validateWindow(
+  date: string,
+  time: string,
+  durationMinutes: number,
+): { ok: true; startsAt: string; endsAt: string } | { ok: false; code: "INVALID_TIME" | "OUTSIDE_HOURS" } {
+  const now = shopNow();
+  const startsAt = `${date}T${time}:00`;
+  const nowTimestamp = `${now.date}T${now.time}:00`;
+  const maxDate = addDaysIso(now.date, MAX_DAYS_AHEAD);
+  if (startsAt <= nowTimestamp || date > maxDate) {
+    return { ok: false, code: "INVALID_TIME" };
+  }
+
+  const weekday = dateFromIso(date).getDay();
+  const hours = OPENING_HOURS.find((h) => h.weekday === weekday);
+  const endsAt = addMinutesToTimestamp(date, time, durationMinutes);
+  const endDate = endsAt.slice(0, 10);
+  const endMinutes = timeToMinutes(endsAt.slice(11, 16));
+  const startMinutes = timeToMinutes(time);
+
+  if (
+    !hours?.opens ||
+    !hours.closes ||
+    startMinutes < timeToMinutes(hours.opens) ||
+    endDate !== date ||
+    endMinutes > timeToMinutes(hours.closes)
+  ) {
+    return { ok: false, code: "OUTSIDE_HOURS" };
+  }
+
+  return { ok: true, startsAt, endsAt };
+}
+
+function toManagedBooking(b: MockBooking): ManagedBooking {
+  const service = SERVICES.find((s) => s.id === b.service_id);
+  const barber = BARBERS.find((bar) => bar.id === b.barber_id);
+  return {
+    id: b.id,
+    code: b.code,
+    serviceId: b.service_id,
+    serviceName: service?.name ?? "Service",
+    priceCents: service?.price_cents ?? 0,
+    durationMinutes: service?.duration_minutes ?? 30,
+    barberId: b.barber_id,
+    barberName: barber?.name ?? "Barber",
+    startsAt: b.starts_at,
+    endsAt: b.ends_at,
+    customerName: b.customer_name,
+    customerPhone: b.customer_phone,
+    customerEmail: b.customer_email,
+    status: b.status,
+  };
 }
 
 export function getMockShopData() {
@@ -279,60 +417,52 @@ export function getMockBusySlots(barberId: string, date: string) {
   logMockOnce();
   return mockBookings
     .filter(
-      (b) => b.barber_id === barberId && b.status === "confirmed" && b.starts_at.slice(0, 10) === date,
+      (b) =>
+        b.barber_id === barberId && b.status === "confirmed" && b.starts_at.slice(0, 10) === date,
     )
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
     .map((b) => ({ starts_at: b.starts_at, ends_at: b.ends_at }));
+}
+
+export function getMockBusySlotsByBarber(date: string, excludeBookingId?: string) {
+  logMockOnce();
+  const activeBarbers = BARBERS.filter((b) => b.active).sort((a, b) => a.sort_order - b.sort_order);
+  return activeBarbers.map((barber) => ({
+    barberId: barber.id,
+    busy: mockBookings
+      .filter(
+        (b) =>
+          b.id !== excludeBookingId &&
+          b.barber_id === barber.id &&
+          b.status === "confirmed" &&
+          b.starts_at.slice(0, 10) === date,
+      )
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .map((b) => ({ starts_at: b.starts_at, ends_at: b.ends_at })),
+  }));
 }
 
 export function createMockBooking(data: BookingInput): BookingResult {
   logMockOnce();
   const service = SERVICES.find((s) => s.id === data.serviceId);
   if (!service) return { ok: false, code: "INVALID" };
-  const barber = BARBERS.find((b) => b.id === data.barberId && b.active);
-  if (!barber) return { ok: false, code: "INVALID" };
 
-  const now = shopNow();
-  const startsAt = `${data.date}T${data.time}:00`;
-  const nowTimestamp = `${now.date}T${now.time}:00`;
-  const maxDate = addDaysIso(now.date, MAX_DAYS_AHEAD);
-  if (startsAt <= nowTimestamp || data.date > maxDate) {
-    return { ok: false, code: "INVALID_TIME" };
-  }
+  const windowCheck = validateWindow(data.date, data.time, service.duration_minutes);
+  if (!windowCheck.ok) return { ok: false, code: windowCheck.code };
 
-  const weekday = dateFromIso(data.date).getDay();
-  const hours = OPENING_HOURS.find((h) => h.weekday === weekday);
-  const endsAt = addMinutesToTimestamp(data.date, data.time, service.duration_minutes);
-  const endDate = endsAt.slice(0, 10);
-  const endMinutes = timeToMinutes(endsAt.slice(11, 16));
-  const startMinutes = timeToMinutes(data.time);
-
-  if (
-    !hours?.opens ||
-    !hours.closes ||
-    startMinutes < timeToMinutes(hours.opens) ||
-    endDate !== data.date ||
-    endMinutes > timeToMinutes(hours.closes)
-  ) {
-    return { ok: false, code: "OUTSIDE_HOURS" };
-  }
-
-  const overlaps = mockBookings.some(
-    (b) =>
-      b.barber_id === data.barberId &&
-      b.status === "confirmed" &&
-      startsAt < b.ends_at &&
-      endsAt > b.starts_at,
-  );
-  if (overlaps) return { ok: false, code: "SLOT_TAKEN" };
+  const resolved = resolveBarber(data.barberId, data.date, windowCheck.startsAt, windowCheck.endsAt);
+  if (resolved === "SLOT_TAKEN") return { ok: false, code: "SLOT_TAKEN" };
+  if (!resolved) return { ok: false, code: "INVALID" };
 
   const id = crypto.randomUUID();
+  const code = generateBookingCode(new Set(mockBookings.map((b) => b.code)));
   mockBookings.push({
     id,
+    code,
     service_id: service.id,
-    barber_id: barber.id,
-    starts_at: startsAt,
-    ends_at: endsAt,
+    barber_id: resolved.id,
+    starts_at: windowCheck.startsAt,
+    ends_at: windowCheck.endsAt,
     customer_name: data.name.trim(),
     customer_phone: data.phone.trim(),
     customer_email: data.email.trim().toLowerCase(),
@@ -341,7 +471,29 @@ export function createMockBooking(data: BookingInput): BookingResult {
     cancelled_at: null,
   });
 
-  return { ok: true, booking: { id, startsAt, endsAt } };
+  return {
+    ok: true,
+    booking: {
+      id,
+      code,
+      barberId: resolved.id,
+      barberName: resolved.name,
+      startsAt: windowCheck.startsAt,
+      endsAt: windowCheck.endsAt,
+    },
+  };
+}
+
+export function createMockWalkInBooking(data: WalkInInput): BookingResult {
+  return createMockBooking({
+    serviceId: data.serviceId,
+    barberId: data.barberId,
+    date: data.date,
+    time: data.time,
+    name: data.name,
+    phone: data.phone || "Walk-in",
+    email: data.email || "walkin@sharpandco.local",
+  });
 }
 
 export function getMockUpcomingBookings() {
@@ -356,12 +508,17 @@ export function getMockUpcomingBookings() {
       const barber = BARBERS.find((bar) => bar.id === b.barber_id);
       return {
         id: b.id,
+        code: b.code,
+        service_id: b.service_id,
+        barber_id: b.barber_id,
         starts_at: b.starts_at,
         ends_at: b.ends_at,
         customer_name: b.customer_name,
         customer_phone: b.customer_phone,
         customer_email: b.customer_email,
-        services: service ? { name: service.name, price_cents: service.price_cents } : null,
+        services: service
+          ? { name: service.name, price_cents: service.price_cents, duration_minutes: service.duration_minutes }
+          : null,
         barbers: barber ? { name: barber.name } : null,
       };
     });
@@ -374,4 +531,84 @@ export function cancelMockBooking(id: string): boolean {
   booking.status = "cancelled";
   booking.cancelled_at = new Date().toISOString();
   return true;
+}
+
+export function lookupMockBookingByCode(
+  code: string,
+  email: string,
+): { ok: true; booking: ManagedBooking } | { ok: false; code: "NOT_FOUND" } {
+  logMockOnce();
+  const normalizedCode = code.trim().toUpperCase();
+  const normalizedEmail = email.trim().toLowerCase();
+  const booking = mockBookings.find(
+    (b) => b.code.toUpperCase() === normalizedCode && b.customer_email.toLowerCase() === normalizedEmail,
+  );
+  if (!booking) return { ok: false, code: "NOT_FOUND" };
+  return { ok: true, booking: toManagedBooking(booking) };
+}
+
+export function cancelMockBookingByCode(code: string, email: string): boolean {
+  logMockOnce();
+  const normalizedCode = code.trim().toUpperCase();
+  const normalizedEmail = email.trim().toLowerCase();
+  const booking = mockBookings.find(
+    (b) =>
+      b.code.toUpperCase() === normalizedCode &&
+      b.customer_email.toLowerCase() === normalizedEmail &&
+      b.status === "confirmed",
+  );
+  if (!booking) return false;
+  booking.status = "cancelled";
+  booking.cancelled_at = new Date().toISOString();
+  return true;
+}
+
+export function rescheduleMockBooking(data: RescheduleInput): BookingResult {
+  logMockOnce();
+  const booking = mockBookings.find((b) => b.id === data.id && b.status === "confirmed");
+  if (!booking) return { ok: false, code: "NOT_FOUND" };
+
+  // When code/email are provided (customer self-service), enforce matching credentials.
+  if (data.code !== undefined || data.email !== undefined) {
+    if (
+      !data.code ||
+      !data.email ||
+      booking.code.toUpperCase() !== data.code.trim().toUpperCase() ||
+      booking.customer_email.toLowerCase() !== data.email.trim().toLowerCase()
+    ) {
+      return { ok: false, code: "NOT_FOUND" };
+    }
+  }
+
+  const service = SERVICES.find((s) => s.id === booking.service_id);
+  if (!service) return { ok: false, code: "INVALID" };
+
+  const windowCheck = validateWindow(data.date, data.time, service.duration_minutes);
+  if (!windowCheck.ok) return { ok: false, code: windowCheck.code };
+
+  const resolved = resolveBarber(
+    data.barberId,
+    data.date,
+    windowCheck.startsAt,
+    windowCheck.endsAt,
+    booking.id,
+  );
+  if (resolved === "SLOT_TAKEN") return { ok: false, code: "SLOT_TAKEN" };
+  if (!resolved) return { ok: false, code: "INVALID" };
+
+  booking.barber_id = resolved.id;
+  booking.starts_at = windowCheck.startsAt;
+  booking.ends_at = windowCheck.endsAt;
+
+  return {
+    ok: true,
+    booking: {
+      id: booking.id,
+      code: booking.code,
+      barberId: resolved.id,
+      barberName: resolved.name,
+      startsAt: booking.starts_at,
+      endsAt: booking.ends_at,
+    },
+  };
 }

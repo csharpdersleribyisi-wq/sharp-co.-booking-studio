@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Clock, MapPin, Phone, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Expand, MapPin, Phone, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { RouteError, RouteNotFound } from "@/components/route-states";
@@ -75,6 +77,24 @@ function SectionHeading({ eyebrow, title, text }: { eyebrow: string; title: stri
 
 function Index() {
   const { data: shop } = useSuspenseQuery(shopQueryOptions);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "ArrowRight") {
+        setLightboxIndex((prev) => (prev === null ? null : (prev + 1) % gallery.length));
+      } else if (event.key === "ArrowLeft") {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev - 1 + gallery.length) % gallery.length,
+        );
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxIndex]);
+
+  const activePhoto = lightboxIndex !== null ? gallery[lightboxIndex] : undefined;
 
   return (
     <div className="min-h-screen bg-background">
@@ -178,18 +198,82 @@ function Index() {
         <section id="gallery" className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
           <SectionHeading eyebrow="Gallery" title="Inside the shop" />
           <div className="mt-12 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
-            {gallery.map((image) => (
-              <img
+            {gallery.map((image, index) => (
+              <button
                 key={image.src}
-                src={image.src}
-                alt={image.alt}
-                loading="lazy"
-                width={900}
-                height={900}
-                className="aspect-square w-full rounded-lg object-cover"
-              />
+                type="button"
+                onClick={() => setLightboxIndex(index)}
+                aria-label={`View photo: ${image.alt}`}
+                className="group relative overflow-hidden rounded-lg border border-transparent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <img
+                  src={image.src}
+                  alt={image.alt}
+                  loading="lazy"
+                  width={900}
+                  height={900}
+                  className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+                <span className="absolute inset-0 flex items-center justify-center bg-background/0 transition-colors duration-200 group-hover:bg-background/35">
+                  <span className="rounded-full border border-border/80 bg-background/85 p-2.5 text-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                    <Expand className="size-4" aria-hidden="true" />
+                  </span>
+                </span>
+              </button>
             ))}
           </div>
+
+          <Dialog
+            open={lightboxIndex !== null}
+            onOpenChange={(open) => {
+              if (!open) setLightboxIndex(null);
+            }}
+          >
+            <DialogContent className="max-w-4xl border-border bg-background/95 p-3 sm:p-5">
+              <DialogTitle className="sr-only">
+                {activePhoto ? activePhoto.alt : "Shop gallery"}
+              </DialogTitle>
+              {activePhoto && lightboxIndex !== null ? (
+                <div>
+                  <div className="relative overflow-hidden rounded-md bg-card">
+                    <img
+                      src={activePhoto.src}
+                      alt={activePhoto.alt}
+                      className="max-h-[75vh] w-full object-contain"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Previous photo"
+                      className="absolute top-1/2 left-3 -translate-y-1/2 bg-background/80 backdrop-blur-sm"
+                      onClick={() =>
+                        setLightboxIndex((lightboxIndex - 1 + gallery.length) % gallery.length)
+                      }
+                    >
+                      <ChevronLeft className="size-5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Next photo"
+                      className="absolute top-1/2 right-3 -translate-y-1/2 bg-background/80 backdrop-blur-sm"
+                      onClick={() => setLightboxIndex((lightboxIndex + 1) % gallery.length)}
+                    >
+                      <ChevronRight className="size-5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-4 px-1 text-sm">
+                    <p className="text-muted-foreground">{activePhoto.alt}</p>
+                    <p className="shrink-0 font-medium text-foreground">
+                      {lightboxIndex + 1} / {gallery.length}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+            </DialogContent>
+          </Dialog>
         </section>
 
         {/* Reviews */}

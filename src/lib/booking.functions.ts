@@ -1,16 +1,29 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { bookingInputSchema, type BookingErrorCode, type BookingResult } from "./booking-schema";
+import {
+  ANY_BARBER_ID,
+  bookingInputSchema,
+  lookupBookingSchema,
+  rescheduleInputSchema,
+  walkInInputSchema,
+  type BookingErrorCode,
+  type BookingResult,
+} from "./booking-schema";
 import { createPublicSupabase } from "./supabase-public.server";
 import {
   cancelMockBooking,
+  cancelMockBookingByCode,
   createMockBooking,
+  createMockWalkInBooking,
   getMockBusySlots,
+  getMockBusySlotsByBarber,
   getMockShopData,
   getMockUpcomingBookings,
   isSupabaseConfiguredServer,
   isSupabaseUnavailable,
+  lookupMockBookingByCode,
   markSupabaseUnavailable,
+  rescheduleMockBooking,
 } from "./mock-store.server";
 
 export const checkSupabaseHealth = createServerFn({ method: "GET" }).handler(async () => {
@@ -63,26 +76,63 @@ export const getShopData = createServerFn({ method: "GET" }).handler(async () =>
 
 export const getBusySlots = createServerFn({ method: "GET" })
   .inputValidator((d) =>
-    z.object({ barberId: z.uuid(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(d),
+    z
+      .object({
+        barberId: z.union([z.uuid(), z.literal(ANY_BARBER_ID)]),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        excludeBookingId: z.string().optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     if (!isSupabaseConfiguredServer() || isSupabaseUnavailable()) {
-      return getMockBusySlots(data.barberId, data.date);
+      if (data.barberId === ANY_BARBER_ID) {
+        return {
+          mode: "any" as const,
+          busyByBarber: getMockBusySlotsByBarber(data.date, data.excludeBookingId),
+        };
+      }
+      const all = getMockBusySlotsByBarber(data.date, data.excludeBookingId);
+      const match = all.find((entry) => entry.barberId === data.barberId);
+      return { mode: "single" as const, busy: match?.busy ?? getMockBusySlots(data.barberId, data.date) };
     }
     try {
       const supabase = createPublicSupabase();
+      if (data.barberId === ANY_BARBER_ID) {
+        const { data: barbers } = await supabase
+          .from("barbers")
+          .select("id")
+          .eq("active", true)
+          .order("sort_order");
+        const busyByBarber = await Promise.all(
+          (barbers ?? []).map(async (b) => {
+            const { data: rows } = await supabase.rpc("get_busy_slots", {
+              _barber_id: b.id,
+              _date: data.date,
+            });
+            return { barberId: b.id, busy: rows ?? [] };
+          }),
+        );
+        return { mode: "any" as const, busyByBarber };
+      }
       const { data: rows, error } = await supabase.rpc("get_busy_slots", {
         _barber_id: data.barberId,
         _date: data.date,
       });
       if (error) {
         markSupabaseUnavailable(error);
-        return getMockBusySlots(data.barberId, data.date);
+        return { mode: "single" as const, busy: getMockBusySlots(data.barberId, data.date) };
       }
-      return rows ?? [];
+      return { mode: "single" as const, busy: rows ?? [] };
     } catch (error) {
       markSupabaseUnavailable(error);
-      return getMockBusySlots(data.barberId, data.date);
+      if (data.barberId === ANY_BARBER_ID) {
+        return {
+          mode: "any" as const,
+          busyByBarber: getMockBusySlotsByBarber(data.date, data.excludeBookingId),
+        };
+      }
+      return { mode: "single" as const, busy: getMockBusySlots(data.barberId, data.date) };
     }
   });
 
@@ -93,6 +143,9 @@ export const createBooking = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<BookingResult> => {
     if (!isSupabaseConfiguredServer() || isSupabaseUnavailable()) return createMockBooking(data);
     try {
+      if (data.barberId === ANY_BARBER_ID) {
+        return createMockBooking(data);
+      }
       const supabase = createPublicSupabase();
       const { data: rows, error } = await supabase.rpc("create_booking", {
         _service_id: data.serviceId,
@@ -116,6 +169,30 @@ export const createBooking = createServerFn({ method: "POST" })
       markSupabaseUnavailable(error);
       return createMockBooking(data);
     }
+  });
+
+export const createWalkInBooking = createServerFn({ method: "POST" })
+  .inputValidator((d) => walkInInputSchema.parse(d))
+  .handler(async ({ data }): Promise<BookingResult> => {
+    return createMockWalkInBooking(data);
+  });
+
+export const rescheduleBooking = createServerFn({ method: "POST" })
+  .inputValidator((d) => rescheduleInputSchema.parse(d))
+  .handler(async ({ data }): Promise<BookingResult> => {
+    return rescheduleMockBooking(data);
+  });
+
+export const lookupBooking = createServerFn({ method: "POST" })
+  .inputValidator((d) => lookupBookingSchema.parse(d))
+  .handler(async ({ data }) => {
+    return lookupMockBookingByCode(data.code, data.email);
+  });
+
+export const cancelBookingByCode = createServerFn({ method: "POST" })
+  .inputValidator((d) => lookupBookingSchema.parse(d))
+  .handler(async ({ data }) => {
+    return { ok: cancelMockBookingByCode(data.code, data.email) };
   });
 
 export const getAdminBookingsMock = createServerFn({ method: "GET" }).handler(async () => {

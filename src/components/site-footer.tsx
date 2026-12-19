@@ -8,9 +8,14 @@ export function SiteFooter() {
           <span className="font-display font-bold text-foreground">Sharp &amp; Co.</span> · Classic
           barbering, done properly.
         </p>
-        <Link to="/admin" className="hover:text-primary">
-          Owner area
-        </Link>
+        <div className="flex items-center gap-5">
+          <Link to="/book" search={{ tab: "manage" }} className="hover:text-primary">
+            Manage booking
+          </Link>
+          <Link to="/admin" className="hover:text-primary">
+            Owner area
+          </Link>
+        </div>
       </div>
     </footer>
   );

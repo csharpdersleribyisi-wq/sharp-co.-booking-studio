@@ -46,3 +46,26 @@ export function computeSlots(input: SlotInput): Slot[] {
   }
   return slots;
 }
+
+/**
+ * Combined availability across multiple barbers. A slot is available when at
+ * least one barber can fit the full service duration without overlapping any
+ * of their own bookings.
+ */
+export function computeAnyBarberSlots(
+  input: Omit<SlotInput, "busy"> & { busyByBarber: BusyRange[][]; exclude?: BusyRange },
+): Slot[] {
+  const { busyByBarber, exclude, ...rest } = input;
+  if (busyByBarber.length === 0) return [];
+  const perBarber = busyByBarber.map((busy) => {
+    const filtered = exclude
+      ? busy.filter((b) => !(b.starts_at === exclude.starts_at && b.ends_at === exclude.ends_at))
+      : busy;
+    return computeSlots({ ...rest, busy: filtered });
+  });
+  const first = perBarber[0] ?? [];
+  return first.map((slot, index) => ({
+    time: slot.time,
+    available: perBarber.some((list) => list[index]?.available === true),
+  }));
+}

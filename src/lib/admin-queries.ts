@@ -28,12 +28,12 @@ export const upcomingBookingsQueryOptions = queryOptions({
     const { data, error } = await supabase
       .from("bookings")
       .select(
-        "id, starts_at, ends_at, customer_name, customer_phone, customer_email, services(name, price_cents), barbers(name)",
+        "id, service_id, barber_id, starts_at, ends_at, customer_name, customer_phone, customer_email, services(name, price_cents, duration_minutes), barbers(name)",
       )
       .eq("status", "confirmed")
       .gte("ends_at", `${now.date}T${now.time}:00`)
       .order("starts_at");
     if (error) throw error;
-    return data ?? [];
+    return (data ?? []).map((row) => ({ ...row, code: "" }));
   },
 });
