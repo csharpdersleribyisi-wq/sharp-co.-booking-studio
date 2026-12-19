@@ -14,6 +14,10 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { checkSupabaseHealth } from "@/lib/booking.functions";
+import { enableMockBackend } from "@/lib/mock-supabase-client";
+
+let backendChecked = false;
 
 function NotFoundComponent() {
   return (
@@ -76,6 +80,16 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  beforeLoad: async () => {
+    if (backendChecked) return;
+    backendChecked = true;
+    try {
+      const { mock } = await checkSupabaseHealth();
+      if (mock) enableMockBackend();
+    } catch {
+      enableMockBackend();
+    }
+  },
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or

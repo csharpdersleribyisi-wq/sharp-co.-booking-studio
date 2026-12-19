@@ -3,7 +3,7 @@
 import { createLovableAuth } from "@lovable.dev/cloud-auth-js";
 import type { OAuthProvider } from "@lovable.dev/cloud-auth-js";
 import { supabase } from "../supabase/client";
-const lovableAuth = createLovableAuth();
+import { isUsingMockBackend } from "@/lib/mock-supabase-client";
 
 type SignInOptions = {
   redirect_uri?: string;
@@ -13,6 +13,13 @@ type SignInOptions = {
 export const lovable = {
   auth: {
     signInWithOAuth: async (provider: OAuthProvider, opts?: SignInOptions) => {
+      if (isUsingMockBackend()) {
+        return {
+          redirected: false as const,
+          error: new Error("OAuth sign-in is unavailable without a configured Supabase backend."),
+        };
+      }
+      const lovableAuth = createLovableAuth();
       const result = await lovableAuth.signInWithOAuth(provider, {
         ...opts,
         extraParams: {

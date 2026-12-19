@@ -1,6 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { shopNow } from "./shop";
+import { getAdminBookingsMock } from "./booking.functions";
+import { isUsingMockBackend } from "./mock-supabase-client";
 
 /** Whether the signed-in account is the owner. The database enforces this too. */
 export const isAdminQueryOptions = queryOptions({
@@ -19,6 +21,9 @@ export const isAdminQueryOptions = queryOptions({
 export const upcomingBookingsQueryOptions = queryOptions({
   queryKey: ["admin-bookings"],
   queryFn: async () => {
+    if (isUsingMockBackend()) {
+      return getAdminBookingsMock();
+    }
     const now = shopNow();
     const { data, error } = await supabase
       .from("bookings")

@@ -18,6 +18,8 @@ import { Wordmark } from "@/components/site-header";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { supabase } from "@/integrations/supabase/client";
 import { isAdminQueryOptions, upcomingBookingsQueryOptions } from "@/lib/admin-queries";
+import { cancelBookingMock } from "@/lib/booking.functions";
+import { isUsingMockBackend } from "@/lib/mock-supabase-client";
 import { formatDateLong, formatPrice, formatTime } from "@/lib/shop";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -52,6 +54,11 @@ function AdminPage() {
 
   const cancel = useMutation({
     mutationFn: async (id: string) => {
+      if (isUsingMockBackend()) {
+        const res = await cancelBookingMock({ data: { id } });
+        if (!res.ok) throw new Error("Booking was not cancelled");
+        return;
+      }
       const { data, error } = await supabase
         .from("bookings")
         .update({ status: "cancelled", cancelled_at: new Date().toISOString() })

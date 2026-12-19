@@ -16,7 +16,8 @@ export function createPublicSupabase() {
           headers.delete("Authorization");
         }
         headers.set("apikey", key);
-        return fetch(input, { ...init, headers });
+        const signal = init?.signal ?? AbortSignal.timeout(3000);
+        return fetch(input, { ...init, headers, signal });
       },
     },
   });
