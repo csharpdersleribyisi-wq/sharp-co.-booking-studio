@@ -1,7 +1,19 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Clock, Expand, MapPin, Phone, Star } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Copy,
+  Expand,
+  ExternalLink,
+  Mail,
+  MapPin,
+  Phone,
+  Star,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SiteHeader } from "@/components/site-header";
@@ -9,7 +21,18 @@ import { SiteFooter } from "@/components/site-footer";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { shopQueryOptions } from "@/lib/shop-queries";
 import { barberPhoto } from "@/lib/barber-photos";
-import { WEEKDAY_NAMES, formatDuration, formatPrice, formatTime } from "@/lib/shop";
+import {
+  SHOP_ADDRESS,
+  SHOP_EMAIL,
+  SHOP_MAPS_URL,
+  SHOP_MAP_EMBED_URL,
+  SHOP_PHONE,
+  SHOP_PHONE_HREF,
+  WEEKDAY_NAMES,
+  formatDuration,
+  formatPrice,
+  formatTime,
+} from "@/lib/shop";
 import heroImg from "@/assets/hero.jpg";
 import gallery1 from "@/assets/gallery-1.jpg";
 import gallery2 from "@/assets/gallery-2.jpg";
@@ -322,29 +345,66 @@ function Index() {
                   );
                 })}
               </dl>
-              <div className="mt-6 space-y-2 text-sm text-muted-foreground">
-                <p className="flex items-center gap-2">
-                  <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                  123 Example Street, Your City
+              <div className="mt-6 space-y-2.5 text-sm text-muted-foreground">
+                <p className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>{SHOP_ADDRESS}</span>
                 </p>
                 <p className="flex items-center gap-2">
                   <Phone className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                  (000) 000-0000
+                  <a href={SHOP_PHONE_HREF} className="hover:text-primary">
+                    {SHOP_PHONE}
+                  </a>
+                </p>
+                <p className="flex items-center gap-2">
+                  <Mail className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <a href={`mailto:${SHOP_EMAIL}`} className="hover:text-primary">
+                    {SHOP_EMAIL}
+                  </a>
                 </p>
               </div>
-              <Button asChild className="mt-7 w-full font-semibold sm:w-auto">
-                <Link to="/book">Book now</Link>
-              </Button>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Button asChild className="font-semibold">
+                  <Link to="/book">Book now</Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(SHOP_ADDRESS);
+                      toast.success("Address copied.");
+                    } catch {
+                      toast.error("Couldn't copy the address.");
+                    }
+                  }}
+                >
+                  <Copy className="size-4" aria-hidden="true" />
+                  Copy address
+                </Button>
+              </div>
             </div>
-            <div
-              className="map-grid relative flex min-h-80 items-center justify-center overflow-hidden rounded-lg border border-border"
-              role="img"
-              aria-label="Map placeholder"
-            >
-              <div className="rounded-lg border border-border bg-background/90 px-6 py-5 text-center">
-                <MapPin className="mx-auto size-8 text-primary" aria-hidden="true" />
-                <p className="mt-2 font-display text-lg font-bold">Sharp &amp; Co.</p>
-                <p className="text-sm text-muted-foreground">Map placeholder</p>
+            <div className="flex min-h-80 flex-col overflow-hidden rounded-lg border border-border bg-card">
+              <div className="relative flex-1 min-h-64 bg-muted">
+                <iframe
+                  title="Sharp & Co. Barbershop location map"
+                  src={SHOP_MAP_EMBED_URL}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  className="size-full border-0 grayscale-[35%] contrast-[1.05]"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-5 py-4">
+                <div className="min-w-0">
+                  <p className="font-display text-lg font-bold">Sharp &amp; Co.</p>
+                  <p className="truncate text-xs text-muted-foreground">{SHOP_ADDRESS}</p>
+                </div>
+                <Button asChild variant="outline" size="sm">
+                  <a href={SHOP_MAPS_URL} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                    Get directions
+                  </a>
+                </Button>
               </div>
             </div>
           </div>

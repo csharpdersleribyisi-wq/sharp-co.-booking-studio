@@ -84,6 +84,34 @@ export const rescheduleInputSchema = z.object({
 
 export type RescheduleInput = z.infer<typeof rescheduleInputSchema>;
 
+export const bookingStatusSchema = z.enum(["confirmed", "completed", "no_show", "cancelled"]);
+
+export type BookingStatus = z.infer<typeof bookingStatusSchema>;
+
+export const updateBookingStatusSchema = z.object({
+  id: z.string().min(1),
+  status: bookingStatusSchema,
+});
+
+export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;
+
+export const updateServiceSchema = z.object({
+  id: z.string().min(1),
+  name: z
+    .string()
+    .trim()
+    .min(2, { message: "Service name must be at least 2 characters" })
+    .max(80, { message: "Service name must be under 80 characters" }),
+  description: z
+    .string()
+    .trim()
+    .max(240, { message: "Description must be under 240 characters" }),
+  priceCents: z.number().int().min(0).max(500000),
+  durationMinutes: z.number().int().min(5).max(240),
+});
+
+export type UpdateServiceInput = z.infer<typeof updateServiceSchema>;
+
 export type BookingErrorCode =
   | "SLOT_TAKEN"
   | "OUTSIDE_HOURS"
@@ -120,5 +148,5 @@ export type ManagedBooking = {
   customerName: string;
   customerPhone: string;
   customerEmail: string;
-  status: "confirmed" | "cancelled";
+  status: BookingStatus;
 };

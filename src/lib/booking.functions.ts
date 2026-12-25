@@ -5,6 +5,8 @@ import {
   bookingInputSchema,
   lookupBookingSchema,
   rescheduleInputSchema,
+  updateBookingStatusSchema,
+  updateServiceSchema,
   walkInInputSchema,
   type BookingErrorCode,
   type BookingResult,
@@ -17,6 +19,7 @@ import {
   createMockWalkInBooking,
   getMockBusySlots,
   getMockBusySlotsByBarber,
+  getMockHistoryBookings,
   getMockShopData,
   getMockUpcomingBookings,
   isSupabaseConfiguredServer,
@@ -24,6 +27,8 @@ import {
   lookupMockBookingByCode,
   markSupabaseUnavailable,
   rescheduleMockBooking,
+  updateMockBookingStatus,
+  updateMockService,
 } from "./mock-store.server";
 
 export const checkSupabaseHealth = createServerFn({ method: "GET" }).handler(async () => {
@@ -199,6 +204,23 @@ export const getAdminBookingsMock = createServerFn({ method: "GET" }).handler(as
   if (isSupabaseConfiguredServer() && !isSupabaseUnavailable()) return [];
   return getMockUpcomingBookings();
 });
+
+export const getAdminHistoryBookingsMock = createServerFn({ method: "GET" }).handler(async () => {
+  if (isSupabaseConfiguredServer() && !isSupabaseUnavailable()) return [];
+  return getMockHistoryBookings();
+});
+
+export const updateBookingStatusMock = createServerFn({ method: "POST" })
+  .inputValidator((d) => updateBookingStatusSchema.parse(d))
+  .handler(async ({ data }) => {
+    return updateMockBookingStatus(data.id, data.status);
+  });
+
+export const updateServiceMock = createServerFn({ method: "POST" })
+  .inputValidator((d) => updateServiceSchema.parse(d))
+  .handler(async ({ data }) => {
+    return updateMockService(data);
+  });
 
 export const cancelBookingMock = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id: z.string().min(1) }).parse(d))

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Search } from "lucide-react";
+import { CalendarPlus, Search } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -19,9 +19,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RescheduleDialog, type RescheduleTarget } from "@/components/reschedule-dialog";
 import { cancelBookingByCode, lookupBooking } from "@/lib/booking.functions";
-import { lookupBookingSchema, type ManagedBooking } from "@/lib/booking-schema";
+import { lookupBookingSchema, type BookingStatus, type ManagedBooking } from "@/lib/booking-schema";
+import { downloadBookingIcs } from "@/lib/calendar";
 import type { ShopData } from "@/lib/shop-queries";
 import { formatDateLong, formatDuration, formatPrice, formatTime } from "@/lib/shop";
+
+const STATUS_BADGE: Record<BookingStatus, { label: string; className: string }> = {
+  confirmed: {
+    label: "Confirmed",
+    className: "rounded border border-primary/40 bg-accent px-2.5 py-1 text-xs font-semibold text-primary",
+  },
+  completed: {
+    label: "Completed",
+    className: "rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-300",
+  },
+  no_show: {
+    label: "No-show",
+    className: "rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-300",
+  },
+  cancelled: {
+    label: "Cancelled",
+    className: "rounded border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground",
+  },
+};
 
 type Props = {
   shop: ShopData;
@@ -150,14 +170,8 @@ export function ManageBookingPanel({ shop, initialCode, initialEmail }: Props) {
               </p>
               <h3 className="mt-1 text-2xl">{found.serviceName}</h3>
             </div>
-            <span
-              className={
-                found.status === "confirmed"
-                  ? "rounded border border-primary/40 bg-accent px-2.5 py-1 text-xs font-semibold text-primary"
-                  : "rounded border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground"
-              }
-            >
-              {found.status === "confirmed" ? "Confirmed" : "Cancelled"}
+            <span className={STATUS_BADGE[found.status].className}>
+              {STATUS_BADGE[found.status].label}
             </span>
           </div>
 
@@ -205,6 +219,24 @@ export function ManageBookingPanel({ shop, initialCode, initialEmail }: Props) {
               >
                 Reschedule
               </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  downloadBookingIcs({
+                    uid: found.id,
+                    title: found.serviceName,
+                    barberName: found.barberName,
+                    startsAt: found.startsAt,
+                    endsAt: found.endsAt,
+                    code: found.code,
+                    priceCents: found.priceCents,
+                  });
+                  toast.success("Calendar invite downloaded.");
+                }}
+              >
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                Add to calendar (.ics)
+              </Button>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button variant="outline">Cancel booking</Button>
@@ -229,7 +261,11 @@ export function ManageBookingPanel({ shop, initialCode, initialEmail }: Props) {
             </div>
           ) : (
             <p className="mt-5 text-sm text-muted-foreground">
-              This appointment has been cancelled. You can book a new time from the booking tab.
+              {found.status === "cancelled"
+                ? "This appointment has been cancelled. You can book a new time from the booking tab."
+                : found.status === "completed"
+                  ? "This appointment has been completed. We look forward to seeing you again."
+                  : "This appointment was marked as a no-show. You can book a new time from the booking tab."}
             </p>
           )}
         </div>

@@ -1,6 +1,13 @@
 export const SHOP_NAME = "Sharp & Co.";
 /** Bookings are stored as shop-local wall-clock time in this timezone. */
 export const SHOP_TIMEZONE = "Asia/Baku";
+export const SHOP_ADDRESS = "24 Nizami Street, Sabail District, Baku AZ1000";
+export const SHOP_PHONE = "+994 12 555 0148";
+export const SHOP_PHONE_HREF = "tel:+994125550148";
+export const SHOP_EMAIL = "hello@sharpandco.example";
+export const SHOP_COORDS = { lat: 40.3712, lng: 49.8442 } as const;
+export const SHOP_MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${SHOP_COORDS.lat},${SHOP_COORDS.lng}`;
+export const SHOP_MAP_EMBED_URL = `https://www.openstreetmap.org/export/embed.html?bbox=${SHOP_COORDS.lng - 0.008}%2C${SHOP_COORDS.lat - 0.005}%2C${SHOP_COORDS.lng + 0.008}%2C${SHOP_COORDS.lat + 0.005}&layer=mapnik&marker=${SHOP_COORDS.lat}%2C${SHOP_COORDS.lng}`;
 export const SLOT_STEP_MINUTES = 30;
 export const MAX_DAYS_AHEAD = 60;
 

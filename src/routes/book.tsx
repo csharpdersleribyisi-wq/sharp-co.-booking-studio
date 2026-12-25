@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addDays, format } from "date-fns";
-import { CalendarDays, Check, Clock, Copy, Scissors, User, Users } from "lucide-react";
+import { CalendarDays, CalendarPlus, Check, Clock, Copy, Scissors, User, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/booking-schema";
 import { shopQueryOptions } from "@/lib/shop-queries";
 import { barberPhoto } from "@/lib/barber-photos";
+import { downloadBookingIcs } from "@/lib/calendar";
 import { computeAnyBarberSlots, computeSlots } from "@/lib/slots";
 import {
   MAX_DAYS_AHEAD,
@@ -70,6 +71,8 @@ const steps = ["Service", "Barber", "Date & time", "Your details"] as const;
 
 type Confirmed = BookingInput & {
   id: string;
+  startsAt?: string;
+  endsAt?: string;
   code?: string;
   assignedBarberId?: string;
   assignedBarberName?: string;
@@ -148,6 +151,8 @@ function BookPage() {
         setConfirmed({
           ...input,
           id: result.booking.id,
+          startsAt: result.booking.startsAt,
+          endsAt: result.booking.endsAt,
           ...(result.booking.code ? { code: result.booking.code } : {}),
           ...(result.booking.barberId ? { assignedBarberId: result.booking.barberId } : {}),
           ...(result.booking.barberName ? { assignedBarberName: result.booking.barberName } : {}),
@@ -258,7 +263,32 @@ function BookPage() {
               Pay at the shop. Save your booking code to reschedule or cancel online anytime.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild>
+              <Button
+                type="button"
+                className="font-semibold"
+                onClick={() => {
+                  const fallbackStart = `${confirmed.date}T${confirmed.time}:00`;
+                  const duration = bookedService?.duration_minutes ?? 30;
+                  const [h, m] = confirmed.time.split(":").map(Number);
+                  const total = (h ?? 0) * 60 + (m ?? 0) + duration;
+                  const endH = String(Math.floor(total / 60) % 24).padStart(2, "0");
+                  const endM = String(total % 60).padStart(2, "0");
+                  downloadBookingIcs({
+                    uid: confirmed.id,
+                    title: bookedService?.name ?? "Appointment",
+                    barberName: bookedBarberName,
+                    startsAt: confirmed.startsAt ?? fallbackStart,
+                    endsAt: confirmed.endsAt ?? `${confirmed.date}T${endH}:${endM}:00`,
+                    code: confirmed.code,
+                    priceCents: bookedService?.price_cents,
+                  });
+                  toast.success("Calendar invite downloaded.");
+                }}
+              >
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                Add to calendar (.ics)
+              </Button>
+              <Button asChild variant="outline">
                 <Link to="/">Back to home</Link>
               </Button>
               {confirmed.code ? (
